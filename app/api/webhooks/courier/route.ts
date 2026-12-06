@@ -1,6 +1,7 @@
+import { after } from "next/server";
 import { handleInbound } from "@supervisor/ingest";
 import { mapCourierEvent } from "@supervisor/mapping";
-import { db, idGen, config, webhookSecret } from "../../_lib/server";
+import { db, idGen, config, webhookSecret, drainAgentRuns, arrivedNow } from "../../_lib/server";
 
 /**
  * Courier webhook ingress (doc 03 §4): the untrusted boundary "webhook enters
@@ -28,6 +29,13 @@ export async function POST(request: Request): Promise<Response> {
     { client: db(), webhookSecret: webhookSecret(), idGen: idGen(), config: config() },
     { source: "COURIER", rawBody, signatureHeader, event },
   );
+
+  // The LLM must not sit in the request path (ADR-4): drain any agent-run job
+  // the ingest enqueued AFTER the response is sent.
+  if (result.material) {
+    const nowIso = arrivedNow();
+    after(() => drainAgentRuns(nowIso));
+  }
 
   return Response.json(
     { receipt_id: result.receiptId, outcome: result.outcome, event_id: result.eventId },

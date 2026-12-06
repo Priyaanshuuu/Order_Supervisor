@@ -38,7 +38,23 @@ Then:
 npm run replay -- --with-claim-race       # 09:22: two teammates claim at once, one wins
 npm run replay -- --approve-at=10:30      # the draft is approved and sent (mock WhatsApp)
 npm run replay -- --keep-db               # keep replay-db/ for inspection (default: temp DB)
+npm run replay -- --live                  # use a real model instead of the fixture
 ```
+
+### LLM modes
+
+The message draft comes from a **fixture** by default, so the replay is deterministic and offline. To use a real model, set `LLM_MODE=live` in `.env` plus an OpenAI-compatible endpoint:
+
+```bash
+LLM_MODE="live"
+LLM_API_KEY="<your key>"
+LLM_BASE_URL="https://openrouter.ai/api/v1"          # any OpenAI-compatible endpoint
+LLM_MODEL="meta-llama/llama-3.1-8b-instruct:free"    # free-tier model
+```
+
+Works with **OpenRouter** (free models), **Groq** (free tier), **OpenAI**, or local **Ollama** (`LLM_BASE_URL="http://localhost:11434/v1"`, `LLM_MODEL="llama3.1"`, `LLM_API_KEY="ollama"`). The provider call is plain `fetch` — no SDK.
+
+Both modes go through the **same agent path**: facts packet → model/fixture → **9 deterministic gates** → one repair retry → **template fallback**. An unsafe draft (invented date, refund language, PII) is blocked and replaced by the template regardless of what the model said. In the running server the model call happens **after** the webhook response (via Next.js `after()`), never in the request path. `npm run eval` is offline-only and does not call the model.
 
 ---
 
@@ -97,7 +113,7 @@ prisma/           schema + migrations (init, audit triggers)
 
 - **SQLite + Prisma MVP** (zero-setup, one-command replay) → Postgres/Neon in Phase 2 (ADR-6). Partial uniqueness via nullable-unique `activeKey`/`pendingKey`.
 - **No Redis, no broker, no separate worker** — a DB-backed jobs table + `tick()` is enough at this scale (`docs/03 §10`).
-- **LLM fixture by default** (`LLM_MODE=fixture`): replay is deterministic and offline; a live provider is a flag, not a dependency. Template fallback exists for every failure mode.
+- **LLM fixture by default** (`LLM_MODE=fixture`), live optional (`LLM_MODE=live` + an OpenAI-compatible endpoint): replay is deterministic and offline; a live provider is a flag, not a dependency. Template fallback exists for every failure mode, and both modes share the same gates.
 - **No auto-send, ever.** Approval binds to exact `content_hash` + `facts_hash`; a changed fact invalidates a stale draft.
 
 ---

@@ -10,8 +10,9 @@ import { signHeader } from "../src/infra/auth";
 import { handleInbound, type IngestDeps } from "../src/supervisor/ingest";
 import { mapCourierEvent, mapOrderEvent } from "../src/supervisor/mapping";
 import { runAgentForCase } from "../src/supervisor/agentRun";
-import { FixtureGateway } from "../src/infra/llm/gateway";
+import { FixtureGateway, type LlmGateway } from "../src/infra/llm/gateway";
 import { loadFixturesFromDir } from "../src/infra/llm/fixtures";
+import { LiveOpenAiGateway, liveConfigFromEnv } from "../src/infra/llm/openai";
 import { onTick } from "../src/supervisor/tick";
 import { dispatchOutbox } from "../src/infra/outboxDispatch";
 import { RecordingNotifier } from "../src/infra/providers/notifier-console";
@@ -53,6 +54,13 @@ async function main(): Promise<number> {
   const ids = new SeqIds();
   const clock = new SimClock(START);
 
+  // LLM gateway: fixture (default, deterministic) or live (--live, real model).
+  const useLive = FLAG("--live");
+  const gateway: LlmGateway = useLive
+    ? new LiveOpenAiGateway(liveConfigFromEnv())
+    : new FixtureGateway(loadFixturesFromDir("fixtures/sp-1042/llm"));
+  console.log(`LLM mode: ${useLive ? "live" : "fixture"}\n`);
+
   await seed(client);
 
   const deps: IngestDeps = { client, webhookSecret: SECRET, idGen: ids, config: CONFIG };
@@ -71,7 +79,7 @@ async function main(): Promise<number> {
       });
       if (!job) break;
       await runAgentForCase(
-        { client, gateway: new FixtureGateway(loadFixturesFromDir("fixtures/sp-1042/llm")), idGen: ids, config: CONFIG },
+        { client, gateway, idGen: ids, config: CONFIG },
         { caseId: job.caseId, triggerKey: job.dedupeKey, nowIso: clock.nowIso() },
       );
       await client.scheduledJob.update({ where: { id: job.id }, data: { status: "DONE" } });

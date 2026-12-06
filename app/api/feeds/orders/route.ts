@@ -1,6 +1,7 @@
+import { after } from "next/server";
 import { handleInbound } from "@supervisor/ingest";
 import { mapOrderEvent } from "@supervisor/mapping";
-import { db, idGen, config, webhookSecret } from "../../_lib/server";
+import { db, idGen, config, webhookSecret, drainAgentRuns, arrivedNow } from "../../_lib/server";
 
 /**
  * Order feed ingress (doc 03 §4): merchant OMS → us. HMAC-signed. Upserts order
@@ -21,6 +22,11 @@ export async function POST(request: Request): Promise<Response> {
     { client: db(), webhookSecret: webhookSecret(), idGen: idGen(), config: config() },
     { source: "ORDER_FEED", rawBody, signatureHeader, event },
   );
+
+  if (result.material) {
+    const nowIso = arrivedNow();
+    after(() => drainAgentRuns(nowIso));
+  }
 
   return Response.json(
     { receipt_id: result.receiptId, outcome: result.outcome, event_id: result.eventId },

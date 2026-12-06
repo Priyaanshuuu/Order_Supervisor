@@ -4,6 +4,8 @@ import { RandomIds } from "@infra/ids";
 import { parseRoleTokens, type Principal, type Role } from "@infra/auth";
 import { loadFixturesFromDir } from "@infra/llm/fixtures";
 import { FixtureGateway, type LlmGateway } from "@infra/llm/gateway";
+import { LiveOpenAiGateway, liveConfigFromEnv } from "@infra/llm/openai";
+import { runAgentForCase } from "@supervisor/agentRun";
 
 /**
  * Server-side wiring for the thin Next.js adapter (doc 03 §10, doc 09 §4).
@@ -45,10 +47,45 @@ export function webhookSecret(): string {
   return process.env["WEBHOOK_SECRET"] ?? "dev-secret";
 }
 
-/** LLM gateway: fixture mode by default (doc 09 §8). */
+/** LLM gateway from env: LLM_MODE=live|fixture (fixture is the default, doc 09 §8). */
 export function llmGateway(): LlmGateway {
-  // Live mode is out of pilot scope; fixtures keep the pilot deterministic.
+  const mode = (process.env["LLM_MODE"] ?? "fixture").toLowerCase();
+  if (mode === "live") {
+    return new LiveOpenAiGateway(liveConfigFromEnv());
+  }
   return new FixtureGateway(loadFixturesFromDir("fixtures/sp-1042/llm"));
+}
+
+/**
+ * Drain any pending AGENT_RUN jobs. Called after the webhook response (via
+ * `after()`), so the LLM never sits in the request path (doc 03 §6, ADR-4).
+ */
+export async function drainAgentRuns(nowIso: string): Promise<number> {
+  const client = db();
+  let done = 0;
+  for (;;) {
+    const job = await client.scheduledJob.findFirst({
+      where: { status: "PENDING", kind: "AGENT_RUN" },
+      orderBy: { id: "asc" },
+    });
+    if (!job) break;
+    try {
+      await runAgentForCase(
+        { client, gateway: llmGateway(), idGen: idGen(), config: config() },
+        { caseId: job.caseId, triggerKey: job.dedupeKey, nowIso },
+      );
+      await client.scheduledJob.update({ where: { id: job.id }, data: { status: "DONE" } });
+      done++;
+    } catch (err) {
+      console.error("agent run failed:", err);
+      await client.scheduledJob.update({
+        where: { id: job.id },
+        data: { status: "FAILED", cancelReason: String(err).slice(0, 200) },
+      });
+      break;
+    }
+  }
+  return done;
 }
 
 const ROLE_BY_ACTOR: Record<string, Role> = {

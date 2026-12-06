@@ -110,7 +110,7 @@
 | 3 · Reducer + clock | ✅ built (awaiting commit) | (pending) | R1–R8 implemented; 15 tests green; added `lastCourierRank/Seq` to orders |
 | 4 · Policy + assignment | ✅ built (awaiting commit) | (pending) | 13 tests; open/close/tick paths; added `missed_acks`; CaseRef in commands |
 | 5 · Infra | ✅ built (awaiting commit) | (pending) | db/audit/scheduler/outbox/notifier + temp-DB test helper; 11 new tests |
-| 6 · Ingest (TX-A) | ☐ not started | — | — |
+| 6 · Ingest (TX-A) | ✅ built (awaiting commit) | (pending) | HMAC+dedupe+match+reduce+policy+execute; T-02/03/05/23/33 green; 8 tests |
 | 7 · Tick + close | ☐ not started | — | — |
 | 8 · Agent + gates | ☐ not started | — | — |
 | 9 · Humans + approval | ☐ not started | — | — |

@@ -114,5 +114,5 @@
 | 7 · Tick + close | ✅ built (awaiting commit) | (pending) | `onTick`/`drainTicks`; 10:20 reminder+nudge, 11:00 close/cancel/invalidate; 5 new tests |
 | 8 · Agent + gates | ✅ built (awaiting commit) | (pending) | facts/gates/templates/report; fixture LLM w/ template fallback; `npm run eval` 7/7; T-07/10/31 green |
 | 9 · Humans + approval | ✅ built (awaiting commit) | (pending) | claim/ack/reassign/note/approve/reject/edit + outbox dispatch w/ send-time relevance; T-15/20/36 green |
-| 10 · API adapters | ☐ not started | — | — |
+| 10 · API adapters + dashboard | ✅ built (awaiting commit) | (pending) | all routes + landing dashboard (approval queue + case board + proof-of-work report); build ✓; 7 route tests |
 | 11 · Replay + README | ☐ not started | — | — |

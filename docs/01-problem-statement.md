@@ -153,7 +153,9 @@ Voice calls (courier/customer/staff), real WhatsApp/BSP integration and delivery
 
 ## 11. Quick acceptance snapshot (full detail: doc 08)
 
-After replay: 4 delivery receipts (3 accepted, 1 duplicate) · 1 case, 1 owner assignment · 1 draft, **0 sent**, final state `INVALIDATED` · follow-up job #1 done, #2 cancelled · order `DELIVERED`, case `CLOSED` · audit contains input → decision → action for each stage.
+After replay: 4 delivery receipts (3 accepted, 1 duplicate) · 1 case, 1 owner assignment · **0 handoffs** · 1 draft, **0 sent**, final state `INVALIDATED` · follow-up job #1 done, #2 cancelled · order `DELIVERED`, case `CLOSED` · audit contains input → decision → action for each stage.
+
+The plain-language merchant recap that accompanies the submission is doc 10 (FR-16).
 
 ---
 

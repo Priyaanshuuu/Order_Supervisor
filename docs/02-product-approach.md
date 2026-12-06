@@ -177,6 +177,8 @@ Sagepilot's public material describes the same shape for its operations agent: a
 | Work happening outside the system | "I contacted the customer" action; Phase 2 conversation sync |
 | Merchants distrust opaque AI | Every item shows facts, unknowns and reasoning |
 
+Risks above describe what can go wrong and how the design absorbs it. The separate, concrete conditions under which the pilot is **paused** (not merely tuned) are listed in doc 08 §5.1.
+
 ---
 
 ## References

@@ -1,13 +1,16 @@
 import { execSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 
 /**
- * One fresh SQLite database per test file (doc 09 §5). Migrations are applied
- * with `prisma migrate deploy`, then a client is returned bound to that file.
+ * One fresh SQLite database per test file (doc 09 §5).
+ *
+ * Running `prisma migrate deploy` per test is slow on Windows and contends for
+ * file locks. Instead we migrate a single **template** database once, cache it
+ * for the process, and copy the file for each test. A copy is ~instant.
  */
 export interface TestDb {
   client: PrismaClient;
@@ -16,16 +19,38 @@ export interface TestDb {
   close: () => Promise<void>;
 }
 
-export async function createTestDb(): Promise<TestDb> {
-  const dir = mkdtempSync(join(tmpdir(), "supervisor-test-"));
-  const file = join(dir, `${randomUUID()}.db`);
-  const url = `file:${file}`;
+let templatePath: string | null = null;
 
+/**
+ * Migrate a template DB once (in default rollback-journal mode, so the whole
+ * schema lives in the single .db file — a plain file copy is then a valid DB).
+ */
+async function ensureTemplate(): Promise<string> {
+  if (templatePath && existsSync(templatePath)) return templatePath;
+  const dir = mkdtempSync(join(tmpdir(), "supervisor-template-"));
+  const file = join(dir, "template.db");
+  const url = `file:${file}`;
   execSync("npx prisma migrate deploy", {
     cwd: process.cwd(),
-    env: { ...process.env, DATABASE_URL: url },
+    env: { ...process.env, DATABASE_URL: url, PRISMA_MIGRATE_SKIP_GENERATE: "1" },
     stdio: "pipe",
   });
+  // Fold any WAL back into the main file and switch to rollback-journal mode, so
+  // a plain file copy yields a complete database.
+  const checkpoint = new PrismaClient({ datasources: { db: { url } } });
+  await checkpoint.$queryRawUnsafe("PRAGMA wal_checkpoint(TRUNCATE)");
+  await checkpoint.$queryRawUnsafe("PRAGMA journal_mode=DELETE");
+  await checkpoint.$disconnect();
+  templatePath = file;
+  return file;
+}
+
+export async function createTestDb(): Promise<TestDb> {
+  const template = await ensureTemplate();
+  const dir = mkdtempSync(join(tmpdir(), "supervisor-test-"));
+  const file = join(dir, `${randomUUID()}.db`);
+  copyFileSync(template, file);
+  const url = `file:${file}`;
 
   const client = new PrismaClient({ datasources: { db: { url } } });
 
@@ -35,8 +60,7 @@ export async function createTestDb(): Promise<TestDb> {
     dir,
     close: async () => {
       await client.$disconnect();
-      // On Windows the SQLite file can stay briefly locked after disconnect;
-      // retry the cleanup rather than failing the test run.
+      // Windows can keep the file briefly locked after disconnect; retry.
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     },
   };
@@ -62,3 +86,5 @@ export async function seedRoster(client: PrismaClient): Promise<void> {
     await client.actor.create({ data: { merchantId: "m_demo", ...a } });
   }
 }
+
+

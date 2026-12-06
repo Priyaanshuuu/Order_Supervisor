@@ -17,6 +17,15 @@
 
 ---
 
+## Status: all 11 steps built 🎉
+
+```
+npm install && npm run setup && npm run replay   # → RESULT: PASS
+npm test      # 93 passed
+npm run eval  # 7/7 passed
+npm run build # ✓ (dashboard is ◐ Partial Prerender)
+```
+
 ## Checklist
 
 ### [ ] Step 1 — Scaffold & tooling
@@ -115,4 +124,4 @@
 | 8 · Agent + gates | ✅ built (awaiting commit) | (pending) | facts/gates/templates/report; fixture LLM w/ template fallback; `npm run eval` 7/7; T-07/10/31 green |
 | 9 · Humans + approval | ✅ built (awaiting commit) | (pending) | claim/ack/reassign/note/approve/reject/edit + outbox dispatch w/ send-time relevance; T-15/20/36 green |
 | 10 · API adapters + dashboard | ✅ built (awaiting commit) | (pending) | all routes + landing dashboard (approval queue + case board + proof-of-work report); build ✓; 7 route tests |
-| 11 · Replay + README | ☐ not started | — | — |
+| 11 · Replay + README | ✅ built (awaiting commit) | (pending) | `npm run replay` PASS + invariants I1–I10 + artifacts; golden test; README + recap wired |

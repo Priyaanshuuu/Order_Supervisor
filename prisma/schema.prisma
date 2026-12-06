@@ -108,6 +108,8 @@ model Order {
   eta                DateTime?
   lastCourierEventId String?   @map("last_courier_event_id")
   lastCourierAt      DateTime? @map("last_courier_at")
+  lastCourierRank    Int?      @map("last_courier_rank") // sort-key ties: lifecycle rank
+  lastCourierSeq     Int?      @map("last_courier_seq") // sort-key ties: arrival seq
   provenanceJson     String    @map("provenance_json")
   version            Int       @default(1)
   closedAt           DateTime? @map("closed_at")

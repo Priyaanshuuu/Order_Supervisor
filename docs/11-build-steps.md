@@ -107,7 +107,7 @@
 |---|---|---|---|
 | 1 · Scaffold | ✅ built (awaiting commit) | (pending) | typecheck/test/lint green; npm `allow-scripts` notice harmless |
 | 2 · Data model | ✅ built (awaiting commit) | (pending) | 12 tables + audit triggers; seed OK; constraints verified |
-| 3 · Reducer + clock | ☐ not started | — | — |
+| 3 · Reducer + clock | ✅ built (awaiting commit) | (pending) | R1–R8 implemented; 15 tests green; added `lastCourierRank/Seq` to orders |
 | 4 · Policy + assignment | ☐ not started | — | — |
 | 5 · Infra | ☐ not started | — | — |
 | 6 · Ingest (TX-A) | ☐ not started | — | — |

@@ -138,6 +138,7 @@ model SupportCase {
   ownerId         String?   @map("owner_id")
   ownerSince      DateTime? @map("owner_since")
   ackedAt         DateTime? @map("acked_at")
+  missedAcks      Int       @map("missed_acks") @default(0)
   escalationLevel Int       @map("escalation_level") @default(0)
   nextDueAt       DateTime? @map("next_due_at")
   waitReason      String    @map("wait_reason") @default("NONE")

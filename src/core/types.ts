@@ -150,49 +150,54 @@ export interface OpenCaseCommand {
   episode: number;
   activeKey: string;
   openedByEventId: string | null;
+  /** Optional roster-policy default; executor may assign, or open unassigned. */
+  assignToOwnerId?: string | null;
 }
+/** Target selector: either a concrete case id, or the case opened earlier in this batch. */
+export type CaseRef = { caseId: string } | { openedCase: true };
+
 export interface AssignOwnerCommand {
   kind: "AssignOwner";
-  caseId: string;
+  caseRef: CaseRef;
   ownerId: string;
 }
 export interface ScheduleJobCommand {
   kind: "ScheduleJob";
-  caseId: string;
+  caseRef: CaseRef;
   jobKind: "AGENT_RUN" | "FOLLOW_UP" | "ESCALATE_CHECK";
   runAt: string;
   dedupeKey: string;
 }
 export interface CancelJobsCommand {
   kind: "CancelJobs";
-  caseId: string;
+  caseRef: CaseRef;
   reason: string;
 }
 export interface RequestAgentRunCommand {
   kind: "RequestAgentRun";
-  caseId: string;
+  caseRef: CaseRef;
   triggerKey: string;
 }
 export interface InvalidateDraftsCommand {
   kind: "InvalidateDrafts";
-  caseId: string;
+  caseRef: CaseRef;
   reason: string;
 }
 export interface CloseCaseCommand {
   kind: "CloseCase";
-  caseId: string;
+  caseRef: CaseRef;
   reason: string;
 }
 export interface NotifyCommand {
   kind: "Notify";
-  caseId: string;
+  caseRef: CaseRef;
   to: string;
   template: string;
   dedupeKey: string;
 }
 export interface AddNoteCommand {
   kind: "AddNote";
-  caseId: string;
+  caseRef: CaseRef;
   noteKind: "REPORT" | "REMINDER" | "HUMAN" | "SYSTEM";
   body: string;
 }

@@ -1,0 +1,24 @@
+{
+  "key": "v1:SP-1042:DELAYED:UNKNOWN",
+  "decision": {
+    "schema": "supervisor_decision.v1",
+    "assessment": {
+      "summary": "Courier reports SP-1042 as delayed and has not given a new delivery date.",
+      "severity": "MEDIUM",
+      "why": "A 'delayed' status with unknown ETA means the customer cannot be given a date; the case needs an owner and a check-in.",
+      "evidence": ["ev_2"]
+    },
+    "abstain": { "value": false, "reason": null },
+    "recommended_action": "DRAFT_CUSTOMER_UPDATE",
+    "next_step_for_owner": "Check TR-77 on the courier portal and acknowledge the case.",
+    "unknowns": ["revised delivery date", "reason for delay"],
+    "customer_message": {
+      "text": "Hi there, a quick update on your order SP-1042: it is running late, and the courier hasn't given us a new delivery date yet. We're keeping a close eye on it, and Asha from our team will message you as soon as we hear more. Sorry for the wait, and thanks for your patience.",
+      "language": "en",
+      "claims": [
+        { "type": "order_id", "value": "SP-1042" },
+        { "type": "eta_state", "value": "UNKNOWN" }
+      ]
+    }
+  }
+}

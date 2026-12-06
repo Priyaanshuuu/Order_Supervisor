@@ -1,0 +1,274 @@
+// Order Operations Supervisor — data model (doc 04 §2)
+// SQLite caveats (doc 09 §5): JSON stored as text; enums as validated strings;
+// partial uniqueness emulated with nullable-unique keys (activeKey, pendingKey).
+// No Date.now defaults: every timestamp is set explicitly from the injected Clock.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Tenancy & people
+// ---------------------------------------------------------------------------
+
+model Merchant {
+  id         String @id
+  name       String
+  timezone   String
+  configJson String @map("config_json")
+
+  actors        Actor[]
+  orders        Order[]
+  events        Event[]
+  ingestReceipts IngestReceipt[]
+  supportCases  SupportCase[]
+  scheduledJobs ScheduledJob[]
+  outbox        Outbox[]
+  auditLogs     AuditLog[]
+
+  @@map("merchants")
+}
+
+model Actor {
+  id         String  @id
+  merchantId String  @map("merchant_id")
+  name       String
+  role       String // SUPPORT | LEAD | APPROVER | ADMIN
+  onDuty     Boolean @map("on_duty") @default(true)
+
+  merchant    Merchant      @relation(fields: [merchantId], references: [id])
+  ownedCases  SupportCase[]
+
+  @@map("actors")
+}
+
+// ---------------------------------------------------------------------------
+// Inputs / facts (append-only)
+// ---------------------------------------------------------------------------
+
+model IngestReceipt {
+  id             String    @id
+  merchantId     String    @map("merchant_id")
+  source         String // ORDER_FEED | COURIER
+  claimedEventId String?   @map("claimed_event_id")
+  payloadHash    String    @map("payload_hash")
+  receivedAt     DateTime  @map("received_at")
+  signatureOk    Boolean   @map("signature_ok")
+  outcome        String // ACCEPTED_NEW | DUPLICATE_IDENTICAL | DUPLICATE_CONFLICTING | QUARANTINED | REJECTED_SIGNATURE | NOOP
+  eventId        String?   @map("event_id")
+  httpStatus     Int       @map("http_status")
+
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+
+  @@index([merchantId, claimedEventId])
+  @@map("ingest_receipts")
+}
+
+model Event {
+  id                  String    @id
+  merchantId          String    @map("merchant_id")
+  seq                 Int // arrival sequence (assigned in the write transaction)
+  source              String // ORDER_FEED | COURIER
+  kind                String // e.g. courier.status, order.upserted
+  dedupeKey           String    @map("dedupe_key")
+  entityKey           String    @map("entity_key") // tracking id or order id
+  payloadJson         String    @map("payload_json")
+  payloadHash         String    @map("payload_hash")
+  occurredAt          DateTime? @map("occurred_at")
+  receivedAt          DateTime  @map("received_at")
+  status              String // RECEIVED | APPLIED | NOOP | QUARANTINED | LATE_STALE | FAILED
+  orderId             String?   @map("order_id")
+  appliedOrderVersion Int?      @map("applied_order_version")
+
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+  order    Order?   @relation(fields: [orderId], references: [id])
+
+  @@unique([merchantId, dedupeKey])
+  @@map("events")
+}
+
+// ---------------------------------------------------------------------------
+// Derived state (projection)
+// ---------------------------------------------------------------------------
+
+model Order {
+  id                 String    @id
+  merchantId         String    @map("merchant_id")
+  externalOrderId    String    @map("external_order_id")
+  trackingId         String?   @map("tracking_id")
+  paymentStatus      String    @map("payment_status") // CONFIRMED | PENDING | ...
+  lifecycle          String // CREATED | SHIPPED | IN_TRANSIT | OUT_FOR_DELIVERY | DELIVERED | RETURNED | CANCELLED
+  exception          String // NONE | DELAYED | FAILED_DELIVERY
+  etaState           String    @map("eta_state") // UNKNOWN | KNOWN
+  eta                DateTime?
+  lastCourierEventId String?   @map("last_courier_event_id")
+  lastCourierAt      DateTime? @map("last_courier_at")
+  provenanceJson     String    @map("provenance_json")
+  version            Int       @default(1)
+  closedAt           DateTime? @map("closed_at")
+
+  merchant     Merchant      @relation(fields: [merchantId], references: [id])
+  events       Event[]
+  supportCases SupportCase[]
+
+  @@unique([merchantId, externalOrderId])
+  @@unique([merchantId, trackingId])
+  @@map("orders")
+}
+
+// ---------------------------------------------------------------------------
+// Commitments / work (mutable state machines)
+// ---------------------------------------------------------------------------
+
+model SupportCase {
+  id              String    @id
+  merchantId      String    @map("merchant_id")
+  orderId         String    @map("order_id")
+  episode         Int       @default(1)
+  activeKey       String?   @unique @map("active_key") // "m_demo:SP-1042" while OPEN, NULL once CLOSED
+  status          String // OPEN | CLOSED
+  ownership       String // UNASSIGNED | ASSIGNED | ACKNOWLEDGED
+  ownerId         String?   @map("owner_id")
+  ownerSince      DateTime? @map("owner_since")
+  ackedAt         DateTime? @map("acked_at")
+  escalationLevel Int       @map("escalation_level") @default(0)
+  nextDueAt       DateTime? @map("next_due_at")
+  waitReason      String    @map("wait_reason") @default("NONE")
+  openedByEventId String?   @map("opened_by_event_id")
+  closeReason     String?   @map("close_reason")
+  version         Int       @default(1)
+
+  merchant  Merchant          @relation(fields: [merchantId], references: [id])
+  order     Order             @relation(fields: [orderId], references: [id])
+  owner     Actor?            @relation(fields: [ownerId], references: [id])
+  messages  CustomerMessage[]
+  jobs      ScheduledJob[]
+  notes     CaseNote[]
+  agentRuns AgentRun[]
+
+  @@unique([orderId, episode])
+  @@map("support_cases")
+}
+
+model CustomerMessage {
+  id                String    @id
+  caseId            String    @map("case_id")
+  seq               Int
+  status            String // PENDING_APPROVAL | APPROVED | REJECTED | SUPERSEDED | QUEUED | INVALIDATED | SENDING | SENT | SEND_UNKNOWN | SEND_FAILED
+  body              String
+  generatedBy       String    @map("generated_by") // LLM | TEMPLATE
+  agentRunId        String?   @map("agent_run_id")
+  basisOrderVersion Int       @map("basis_order_version")
+  factsHash         String    @map("facts_hash")
+  contentHash       String    @map("content_hash")
+  approvedBy        String?   @map("approved_by")
+  approvedAt        DateTime? @map("approved_at")
+  invalidatedReason String?   @map("invalidated_reason")
+  supersedesId      String?   @map("supersedes_id")
+  providerMessageId String?   @map("provider_message_id")
+  pendingKey        String?   @unique @map("pending_key") // "case:C-0001" while pending; NULL otherwise
+  version           Int       @default(1)
+
+  case SupportCase @relation(fields: [caseId], references: [id])
+
+  @@unique([caseId, seq])
+  @@map("customer_messages")
+}
+
+model ScheduledJob {
+  id           String    @id
+  merchantId   String    @map("merchant_id")
+  caseId       String    @map("case_id")
+  kind         String // AGENT_RUN | FOLLOW_UP | ESCALATE_CHECK
+  runAt        DateTime  @map("run_at")
+  dedupeKey    String    @unique @map("dedupe_key")
+  status       String // PENDING | RUNNING | DONE | FAILED | CANCELLED
+  attempt      Int       @default(0)
+  leaseUntil   DateTime? @map("lease_until")
+  cancelReason String?   @map("cancel_reason")
+
+  merchant Merchant    @relation(fields: [merchantId], references: [id])
+  case     SupportCase @relation(fields: [caseId], references: [id])
+
+  @@index([status, runAt])
+  @@map("scheduled_jobs")
+}
+
+model Outbox {
+  id             String    @id
+  merchantId     String    @map("merchant_id")
+  kind           String // NOTIFY_STAFF | SEND_CUSTOMER_MESSAGE
+  idempotencyKey String    @unique @map("idempotency_key")
+  payloadJson    String    @map("payload_json")
+  status         String // PENDING | SENDING | SENT | FAILED | SEND_UNKNOWN
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime? @map("next_attempt_at")
+  providerRef    String?   @map("provider_ref")
+  lastError      String?   @map("last_error")
+
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+
+  @@map("outbox")
+}
+
+model AgentRun {
+  id                String @id
+  caseId            String @map("case_id")
+  triggerKey        String @map("trigger_key")
+  basisOrderVersion Int    @map("basis_order_version")
+  factsHash         String @map("facts_hash")
+  model             String
+  promptVersion     String @map("prompt_version")
+  tokensIn          Int    @map("tokens_in") @default(0)
+  tokensOut         Int    @map("tokens_out") @default(0)
+  latencyMs         Int    @map("latency_ms") @default(0)
+  outputJson        String @map("output_json")
+  gateResult        String @map("gate_result") // PASS | REPAIRED | FELL_BACK | REJECTED
+  status            String // DONE | STALE | FAILED
+
+  case SupportCase @relation(fields: [caseId], references: [id])
+
+  @@unique([caseId, triggerKey])
+  @@map("agent_runs")
+}
+
+model CaseNote {
+  id        String   @id
+  caseId    String   @map("case_id")
+  kind      String // REPORT | REMINDER | HUMAN | SYSTEM
+  author    String
+  body      String
+  createdAt DateTime @map("created_at")
+
+  case SupportCase @relation(fields: [caseId], references: [id])
+
+  @@map("case_notes")
+}
+
+// ---------------------------------------------------------------------------
+// Audit (append-only; enforced by triggers in the migration)
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  seq            Int      @id @default(autoincrement())
+  at             DateTime
+  merchantId     String   @map("merchant_id")
+  kind           String // INPUT | STATE_CHANGE | DECISION | ACTION | HUMAN
+  actorType      String   @map("actor_type") // SYSTEM | HUMAN
+  actorId        String   @map("actor_id")
+  subjectOrder   String?  @map("subject_order")
+  subjectCase    String?  @map("subject_case")
+  summary        String
+  detailsJson    String   @map("details_json")
+  causedByEventId String? @map("caused_by_event_id")
+  correlationId  String?  @map("correlation_id")
+
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+
+  @@map("audit_log")
+}

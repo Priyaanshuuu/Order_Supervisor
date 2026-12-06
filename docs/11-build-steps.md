@@ -105,8 +105,8 @@
 
 | Step | Status | Commit | Notes |
 |---|---|---|---|
-| 1 · Scaffold | ☐ not started | — | — |
-| 2 · Data model | ☐ not started | — | — |
+| 1 · Scaffold | ✅ built (awaiting commit) | (pending) | typecheck/test/lint green; npm `allow-scripts` notice harmless |
+| 2 · Data model | ✅ built (awaiting commit) | (pending) | 12 tables + audit triggers; seed OK; constraints verified |
 | 3 · Reducer + clock | ☐ not started | — | — |
 | 4 · Policy + assignment | ☐ not started | — | — |
 | 5 · Infra | ☐ not started | — | — |

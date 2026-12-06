@@ -104,7 +104,7 @@ describe("scheduler", () => {
       dedupeKey: "followup:C-0001:lease",
     });
     // Claim with a lease that expires immediately in the past.
-    const claimed = await claimNextDue(db.client, T0, new Date(T0.getTime() - 1));
+    const claimed = await claimNextDue(db.client, T0, { leaseUntil: new Date(T0.getTime() - 1) });
     expect(claimed?.id).toBe("J-lease");
 
     const requeued = await requeueExpiredJobs(db.client, T0);

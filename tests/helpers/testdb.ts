@@ -35,7 +35,9 @@ export async function createTestDb(): Promise<TestDb> {
     dir,
     close: async () => {
       await client.$disconnect();
-      rmSync(dir, { recursive: true, force: true });
+      // On Windows the SQLite file can stay briefly locked after disconnect;
+      // retry the cleanup rather than failing the test run.
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     },
   };
 }

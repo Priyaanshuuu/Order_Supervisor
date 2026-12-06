@@ -1,4 +1,4 @@
-import type { Db, PrismaClientType } from "./db";
+import type { Db } from "./db";
 import { busyRetry } from "./db";
 
 /**
@@ -55,12 +55,17 @@ export async function cancelJobsForCase(db: Db, caseId: string, reason: string):
 
 /** Claim the next due PENDING job (CAS: PENDING → RUNNING), or null. */
 export async function claimNextDue(
-  client: PrismaClientType,
+  client: Db,
   now: Date,
-  leaseUntil: Date = new Date(now.getTime() + LEASE_MS),
+  opts: { kinds?: string[]; leaseUntil?: Date } = {},
 ): Promise<ClaimedJob | null> {
+  const leaseUntil = opts.leaseUntil ?? new Date(now.getTime() + LEASE_MS);
   const due = await client.scheduledJob.findFirst({
-    where: { status: "PENDING", runAt: { lte: now } },
+    where: {
+      status: "PENDING",
+      runAt: { lte: now },
+      ...(opts.kinds ? { kind: { in: opts.kinds } } : {}),
+    },
     orderBy: [{ runAt: "asc" }, { id: "asc" }],
   });
   if (!due) return null;
@@ -89,7 +94,7 @@ export async function claimNextDue(
  * longer matches) affects 0 rows and is ignored (doc 06 I10).
  */
 export async function completeJob(
-  client: PrismaClientType,
+  client: Db,
   jobId: string,
   attempt: number,
   outcome: "DONE" | "FAILED" = "DONE",
@@ -104,7 +109,7 @@ export async function completeJob(
 /**
  * Requeue jobs whose lease expired while RUNNING (recovery). Returns count.
  */
-export async function requeueExpiredJobs(client: PrismaClientType, now: Date): Promise<number> {
+export async function requeueExpiredJobs(client: Db, now: Date): Promise<number> {
   const res = await client.scheduledJob.updateMany({
     where: { status: "RUNNING", leaseUntil: { lt: now } },
     data: { status: "PENDING", leaseUntil: null },

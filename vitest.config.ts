@@ -15,6 +15,10 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    // Integration tests each bootstrap a temp SQLite DB via `prisma migrate
+    // deploy` (~5s on Windows), so allow generous headroom.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     // Integration tests each get their own SQLite file; keep them serial by default.
     fileParallelism: false,
   },

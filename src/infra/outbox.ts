@@ -1,4 +1,4 @@
-import type { Db, PrismaClientType } from "./db";
+import type { Db } from "./db";
 
 /**
  * Transactional outbox (doc 03 §6, doc 06 I4): every side effect is first
@@ -46,7 +46,7 @@ export interface OutboxRow {
 
 /** Claim the next due PENDING row (CAS: PENDING → SENDING), or null. */
 export async function claimNextOutbox(
-  client: PrismaClientType,
+  client: Db,
   now: Date,
 ): Promise<OutboxRow | null> {
   const row = await client.outbox.findFirst({
@@ -66,7 +66,7 @@ export async function claimNextOutbox(
   return { ...row, attempts: row.attempts + 1 };
 }
 
-export async function markSent(client: PrismaClientType, id: string, providerRef: string): Promise<void> {
+export async function markSent(client: Db, id: string, providerRef: string): Promise<void> {
   await client.outbox.update({
     where: { id },
     data: { status: "SENT", providerRef, lastError: null },
@@ -74,7 +74,7 @@ export async function markSent(client: PrismaClientType, id: string, providerRef
 }
 
 export async function markFailed(
-  client: PrismaClientType,
+  client: Db,
   id: string,
   error: string,
   nextAttemptAt: Date | null,
